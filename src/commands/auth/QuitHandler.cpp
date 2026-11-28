@@ -26,24 +26,30 @@ namespace irc
 		ClientRecord record;
 		if (!_registry.find(actor, record))
 			return ;
-		std::string reason = (params.empty() || params[0].empty()) 
+		const std::string reason = (params.empty() || params[0].empty())
 			? "Client Quit" : params[0];
-		std::vector<ClientId> peers = _channels.peersOf(actor);
-		
-		ClientIdentity quiter;
-		if (_registry.identityOf(actor, quiter))
-		{
-			std::string line;
-			if (buildEventLine(quiter, 
-					"QUIT", std::vector<std::string>(), reason, line) == ReplySuccess)
-			{
-				//envoi le message quit a tous les peers
-				for (std::vector<ClientId>::const_iterator it = peers.begin();
-					 it != peers.end(); ++it)
-					 _transport.enqueueLine(*it, line);
-			}
-		}
+		if (_explicitQuits.insert(actor).second)
+			announce(actor, reason);
 		_transport.requestDisconnection(actor, reason, true);
+	}
 
+	void QuitHandler::disconnected(ClientId actor, const std::string &reason)
+	{
+		if (_explicitQuits.erase(actor) == 0)
+			announce(actor, reason.empty() ? "Connection closed" : reason);
+	}
+
+	void QuitHandler::announce(ClientId actor, const std::string &reason)
+	{
+		ClientIdentity identity;
+		std::string line;
+		if (!_registry.identityOf(actor, identity)
+			|| buildEventLine(identity, "QUIT", std::vector<std::string>(),
+				reason, line) != ReplySuccess)
+			return;
+		const std::vector<ClientId> peers = _channels.peersOf(actor);
+		for (std::vector<ClientId>::const_iterator it = peers.begin();
+			it != peers.end(); ++it)
+			_transport.enqueueLine(*it, line);
 	}
 }
