@@ -49,28 +49,24 @@ namespace irc
                     _transport.enqueueLine(id, ":ircserv CAP * LS :");
                 return;
             }
+            if (out.command == "PING")
+            {
+                if (out.params.empty() || out.params[0].empty())
+                    sendNumeric(id, 461, recipient, "PING", "Not enough parameters");
+                else
+                    _transport.enqueueLine(id, ":ircserv PONG ircserv :" + out.params[0]);
+                return;
+            }
+            if (out.command == "PONG")
+                return; // PROTO-26: accepted, no-op, no reply loop
             if ((!known || !record.registered) && !isPreRegistrationCommand(out.command))
 				return; //next issue send error to client
-
+			
 			DispatchResult result = _dispatcher.dispatch(id, out);
 			if (result == DispatchUnknownCommand)
 				sendNumeric(id, 421, recipient, out.command, "Unknown command");
 			else if (result == DispatchNeedMoreParams)
 				sendNumeric(id, 461, recipient, out.command, "Not enough parameters");
-            else if (known && !record.registered && _registry.find(id, record) && record.canRegister())
-            {
-                std::string welcome;
-                if (buildNumericReply(1, record.nickname, std::vector<std::string>(),
-                        "Welcome to ircserv " + record.nickname, welcome) == ReplySuccess
-                    && _transport.enqueueLine(id, welcome) == Queued)
-                    {
-                    _registry.setRegistered(id);
-                    std::string end;
-                    if (buildNumericReply(422, record.nickname, std::vector<std::string>(),
-                            "MOTD File is missing", end) == ReplySuccess)
-                        _transport.enqueueLine(id, end);
-                }
-            }
 		}
 		catch (const std::exception &)
 		{

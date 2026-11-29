@@ -3,10 +3,12 @@
 #include "protocol/DispatchProtocol.hpp"
 #include "commands/auth/PassHandler.hpp"
 #include "commands/auth/NickHandler.hpp"
-
 #include "commands/auth/UserHandler.hpp"
+#include "commands/auth/PrivmsgRouter.hpp"
+#include "commands/auth/QuitHandler.hpp"
 #include "commands/channel/Join.hpp"
 #include "commands/channel/Names.hpp"
+#include "commands/channel/Who.hpp"
 #include "commands/channel/Mode.hpp"
 #include "commands/channel/Part.hpp"
 #include "commands/channel/Topic.hpp"
@@ -35,6 +37,17 @@ private:
     irc::ServerConfig &server_;
     irc::ChannelRegistry &channels_;
 };
+
+class ChannelServiceAdapter : public irc::ChannelService
+{
+public:
+    explicit ChannelServiceAdapter(irc::ChannelRegistry &registry) : registry_(registry) {}
+    void handle(irc::ClientId, const irc::ParsedCommand &) {}
+    void removeClient(irc::ClientId actorId) { registry_.removeClient(actorId); }
+    std::vector<irc::ClientId> peersOf(irc::ClientId actorId) const { return registry_.peersOf(actorId); }
+private:
+    irc::ChannelRegistry &registry_;
+};
 }
 
 int	main(int ac, char **av) {
@@ -60,14 +73,16 @@ int	main(int ac, char **av) {
         ServerProtocol protocol(dispatcher, registry, serv, channels);
         irc::ChannelContext channelContext(channels, registry, serv);
 
-
+		ChannelServiceAdapter channelService(channels);
 		irc::PassHandler passHandler(registry, serv, serv);
 		dispatcher.registerHandler("PASS", &passHandler, 1);
-		irc::NickHandler nickHandler(registry, serv);
+		irc::NickHandler nickHandler(registry, serv, channelService);
 		dispatcher.registerHandler("NICK", &nickHandler, 0);
+		irc::UserHandler userHandler(registry, serv);
+		dispatcher.registerHandler("USER", &userHandler, 4);
 
-        irc::UserHandler user(registry, serv);
-        dispatcher.registerHandler("USER", &user, 4);
+        irc::Who who(channelContext);
+        dispatcher.registerHandler("WHO", &who);
         irc::Names names(channelContext);
         dispatcher.registerHandler("NAMES", &names);
         irc::Join join(channelContext);
@@ -81,9 +96,13 @@ int	main(int ac, char **av) {
         irc::Kick kick(channelContext);
         dispatcher.registerHandler("KICK", &kick);
         irc::ChannelMessage channelMessage(channelContext);
-        dispatcher.registerHandler("PRIVMSG", &channelMessage);
+        irc::PrivmsgRouter privmsgRouter(registry, serv, channelMessage);
+        dispatcher.registerHandler("PRIVMSG", &privmsgRouter);
         irc::Invite invite(channelContext);
         dispatcher.registerHandler("INVITE", &invite);
+       
+        irc::QuitHandler quitHandler(registry, serv, channelService);
+        dispatcher.registerHandler("QUIT", &quitHandler);
 
 		serv.initListener(INADDR_ANY, LISTEN_BACKLOG);
 		std::cout << serv << std::endl;

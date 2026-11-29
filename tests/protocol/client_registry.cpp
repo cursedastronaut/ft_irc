@@ -83,6 +83,47 @@ void repeatedRemovalIsSafe()
 	CHECK(found == false);
 }
 
+// ---- PROTO-39: release nickname reservations during disconnect ----------
+
+void aFreshClientCanClaimAFormerlyDisconnectedClientsNickname()
+{
+	irc::ClientRegistry registry;
+	irc::ClientId owner = 0;
+
+	registry.create(1);
+	registry.setNickname(1, "bob");
+	registry.remove(1);
+
+	CHECK(registry.clientIdForNickname("bob", owner) == false);
+
+	registry.create(2);
+	CHECK(registry.setNickname(2, "bob") == false); // not yet fully registered
+	CHECK(registry.clientIdForNickname("bob", owner) && owner == 2);
+}
+
+void aStaleDuplicateRemovalForAnOldIdNeverTouchesTheNewOwnersReservation()
+{
+	irc::ClientRegistry registry;
+	irc::ClientRecord out;
+	irc::ClientId owner = 0;
+
+	registry.create(1);
+	registry.setNickname(1, "bob");
+	registry.remove(1); // simulates the disconnect cleanup
+
+	registry.create(2);
+	registry.setNickname(2, "bob"); // a fresh client claims the freed nickname
+
+	// A stale/duplicate deferred cleanup event for the old id arriving late
+	// must not find anything belonging to id 2 to damage: remove() always
+	// re-reads the record it is about to erase by its own ClientId, never
+	// by nickname, so a second call for id 1 is a no-op.
+	registry.remove(1);
+
+	CHECK(registry.find(2, out) && out.nickname == "bob");
+	CHECK(registry.clientIdForNickname("bob", owner) && owner == 2);
+}
+
 void removingAClientThatNeverExistedIsSafe()
 {
 	irc::ClientRegistry registry;
@@ -290,6 +331,136 @@ void twoClientsWithDifferentNicknamesDoNotCollide()
 	CHECK(foundSecond == 2UL);
 }
 
+void completingPassNickUserInThatOrderSetsRegistered()
+{
+	irc::ClientRegistry registry;
+	irc::ClientRecord out;
+
+	registry.create(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+	registry.setUser(1, "bob", "Bob Real");
+
+	CHECK(registry.find(1, out) == true);
+	CHECK(out.registered == true);
+}
+
+void completingTheSameThreeInAReversedOrderAlsoSetsRegistered()
+{
+	irc::ClientRegistry registry;
+	irc::ClientRecord out;
+
+	registry.create(1);
+	registry.setUser(1, "bob", "Bob Real");
+	registry.setNickname(1, "bob");
+	registry.setPasswordAccepted(1, true);
+
+	CHECK(registry.find(1, out) == true);
+	CHECK(out.registered == true);
+}
+
+void missingOnePrerequisiteLeavesTheClientUnregistered()
+{
+	irc::ClientRegistry registry;
+	irc::ClientRecord out;
+
+	registry.create(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+
+	CHECK(registry.find(1, out) == true);
+	CHECK(out.registered == false);
+}
+
+void aFailedPasswordAfterTheOtherTwoPrerequisitesDoesNotRegister()
+{
+	irc::ClientRegistry registry;
+	irc::ClientRecord out;
+
+	registry.create(1);
+	registry.setNickname(1, "bob");
+	registry.setUser(1, "bob", "Bob Real");
+	registry.setPasswordAccepted(1, false);
+
+	CHECK(registry.find(1, out) == true);
+	CHECK(out.registered == false);
+}
+
+void onceRegisteredARenameDoesNotUnregisterTheClient()
+{
+	irc::ClientRegistry registry;
+	irc::ClientRecord out;
+
+	registry.create(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+	registry.setUser(1, "bob", "Bob Real");
+	registry.setNickname(1, "alice");
+
+	CHECK(registry.find(1, out) == true);
+	CHECK(out.registered == true);
+	CHECK(out.nickname == "alice");
+}
+
+void isRegisteredIsFalseBeforeCompletingRegistration()
+{
+	irc::ClientRegistry registry;
+
+	registry.create(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+
+	CHECK(registry.isRegistered(1) == false);
+}
+
+void isRegisteredIsTrueAfterCompletingRegistration()
+{
+	irc::ClientRegistry registry;
+
+	registry.create(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+	registry.setUser(1, "bob", "Bob Real");
+
+	CHECK(registry.isRegistered(1) == true);
+}
+
+void isRegisteredOnAnUnknownClientIsFalse()
+{
+	irc::ClientRegistry registry;
+
+	CHECK(registry.isRegistered(999) == false);
+}
+
+void identityOfFailsBeforeRegistrationAndLeavesOutputUnchanged()
+{
+	irc::ClientRegistry registry;
+	ClientIdentity snapshot;
+
+	snapshot.nickname = "untouched";
+	registry.create(1);
+	registry.setNickname(1, "bob");
+
+	CHECK(registry.identityOf(1, snapshot) == false);
+	CHECK(snapshot.nickname == "untouched");
+}
+
+void identityOfReturnsNicknameUsernameAndServerHostAfterRegistration()
+{
+	irc::ClientRegistry registry;
+	ClientIdentity snapshot;
+
+	registry.create(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+	registry.setUser(1, "bob", "Bob Real");
+
+	CHECK(registry.identityOf(1, snapshot) == true);
+	CHECK(snapshot.nickname == "bob");
+	CHECK(snapshot.username == "bob");
+	CHECK(snapshot.host == "ircserv");
+}
+
 }
 
 int main()
@@ -309,6 +480,12 @@ int main()
 	failures += runTests("repeatedRemovalIsSafe", repeatedRemovalIsSafe);
 	failures += runTests("removingAClientThatNeverExistedIsSafe",
 						  removingAClientThatNeverExistedIsSafe);
+	failures += runTests(
+		"aFreshClientCanClaimAFormerlyDisconnectedClientsNickname",
+		aFreshClientCanClaimAFormerlyDisconnectedClientsNickname);
+	failures += runTests(
+		"aStaleDuplicateRemovalForAnOldIdNeverTouchesTheNewOwnersReservation",
+		aStaleDuplicateRemovalForAnOldIdNeverTouchesTheNewOwnersReservation);
 	failures += runTests("newlyCreatedRecordCannotRegister",
 						  newlyCreatedRecordCannotRegister);
 	failures += runTests("canRegisterIsFalseWhenAllFlagsAreFalse",
@@ -341,6 +518,27 @@ int main()
 						  differentSpellingVariantsResolveToTheSameClient);
 	failures += runTests("twoClientsWithDifferentNicknamesDoNotCollide",
 						  twoClientsWithDifferentNicknamesDoNotCollide);
+	failures += runTests("completingPassNickUserInThatOrderSetsRegistered",
+						  completingPassNickUserInThatOrderSetsRegistered);
+	failures += runTests("completingTheSameThreeInAReversedOrderAlsoSetsRegistered",
+						  completingTheSameThreeInAReversedOrderAlsoSetsRegistered);
+	failures += runTests("missingOnePrerequisiteLeavesTheClientUnregistered",
+						  missingOnePrerequisiteLeavesTheClientUnregistered);
+	failures += runTests("aFailedPasswordAfterTheOtherTwoPrerequisitesDoesNotRegister",
+						  aFailedPasswordAfterTheOtherTwoPrerequisitesDoesNotRegister);
+	failures += runTests("onceRegisteredARenameDoesNotUnregisterTheClient",
+						  onceRegisteredARenameDoesNotUnregisterTheClient);
+	failures += runTests("isRegisteredIsFalseBeforeCompletingRegistration",
+						  isRegisteredIsFalseBeforeCompletingRegistration);
+	failures += runTests("isRegisteredIsTrueAfterCompletingRegistration",
+						  isRegisteredIsTrueAfterCompletingRegistration);
+	failures += runTests("isRegisteredOnAnUnknownClientIsFalse",
+						  isRegisteredOnAnUnknownClientIsFalse);
+	failures += runTests("identityOfFailsBeforeRegistrationAndLeavesOutputUnchanged",
+						  identityOfFailsBeforeRegistrationAndLeavesOutputUnchanged);
+	failures += runTests(
+		"identityOfReturnsNicknameUsernameAndServerHostAfterRegistration",
+		identityOfReturnsNicknameUsernameAndServerHostAfterRegistration);
 
 	return failures;
 }

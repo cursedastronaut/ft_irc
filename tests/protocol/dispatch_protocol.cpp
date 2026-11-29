@@ -257,6 +257,208 @@ void aHandledCommandSendsNoDispatcherError()
 	CHECK(net.lines.empty());
 }
 
+void capLsRepliesWithAnEmptyCapabilityList()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "CAP LS");
+
+	CHECK(net.lines.size() == 1U);
+	CHECK(net.lines[0] == ":ircserv CAP * LS :");
+}
+
+void capLsWithAVersionArgumentRepliesTheSameWay()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "CAP LS 302");
+
+	CHECK(net.lines.size() == 1U);
+	CHECK(net.lines[0] == ":ircserv CAP * LS :");
+}
+
+void capReqForAnUnsupportedCapabilityIsNeverAcknowledged()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "CAP REQ :sasl");
+
+	CHECK(net.lines.empty());
+}
+
+void capEndProducesNoReply()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "CAP END");
+
+	CHECK(net.lines.empty());
+}
+
+void bareCapBeforeRegistrationIsSilentlyDropped()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "CAP");
+
+	CHECK(net.lines.empty());
+}
+
+void bareCapAfterRegistrationIsAnUnknownCommand()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	registry.setNickname(1, "bob");
+	registry.setRegistered(1);
+	protocol.online(1, "CAP");
+
+	CHECK(net.lines.size() == 1U);
+	CHECK(net.lines[0] == ":ircserv 421 bob CAP :Unknown command");
+}
+
+void pingWithoutAParameterReplies461()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "PING");
+
+	CHECK(net.lines.size() == 1U);
+	CHECK(net.lines[0] == ":ircserv 461 * PING :Not enough parameters");
+}
+
+void pingWithAParameterRepliesWithTheExactEcho()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "PING foo");
+
+	CHECK(net.lines.size() == 1U);
+	CHECK(net.lines[0] == ":ircserv PONG ircserv :foo");
+}
+
+// PROTO-36: registration state matrix. Each "failed/incomplete case" test
+// drives ClientRegistry directly to the exact partial state (rather than
+// going through PassHandler/NickHandler/UserHandler, already covered in
+// client_registry.cpp and registration_flow.cpp) and checks the one thing
+// those files cannot: that DispatchProtocol's own gate really blocks a
+// regular command for that client, end to end.
+
+void aClientMissingAllThreePrerequisitesCannotReachARegularHandler()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	StubHandler privmsg;
+	dispatcher.registerHandler("PRIVMSG", &privmsg);
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	protocol.online(1, "PRIVMSG bob :hi");
+
+	CHECK(privmsg.callCount == 0);
+}
+
+void aClientWithOnlyPasswordAcceptedCannotReachARegularHandler()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	StubHandler privmsg;
+	dispatcher.registerHandler("PRIVMSG", &privmsg);
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	registry.setPasswordAccepted(1, true);
+	protocol.online(1, "PRIVMSG bob :hi");
+
+	CHECK(privmsg.callCount == 0);
+}
+
+void aClientOneStepAwayFromCompleteRegistrationStillCannotReachARegularHandler()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	StubHandler privmsg;
+	dispatcher.registerHandler("PRIVMSG", &privmsg);
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+	protocol.online(1, "PRIVMSG bob :hi");
+
+	CHECK(privmsg.callCount == 0);
+}
+
+void aClientWhosePasswordWasRejectedAfterTheOtherTwoStepsStillCannotReachARegularHandler()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	StubHandler privmsg;
+	dispatcher.registerHandler("PRIVMSG", &privmsg);
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	registry.setNickname(1, "bob");
+	registry.setUser(1, "bob", "Bob Real");
+	registry.setPasswordAccepted(1, false);
+	protocol.online(1, "PRIVMSG bob :hi");
+
+	CHECK(privmsg.callCount == 0);
+}
+
+void aFullyRegisteredClientCanReachARegularHandler()
+{
+	irc::Dispatcher dispatcher;
+	irc::ClientRegistry registry;
+	StubHandler privmsg;
+	dispatcher.registerHandler("PRIVMSG", &privmsg);
+	RecordingTransport net;
+	irc::DispatchProtocol protocol(dispatcher, registry, net);
+
+	protocol.connected(1);
+	registry.setPasswordAccepted(1, true);
+	registry.setNickname(1, "bob");
+	registry.setUser(1, "bob", "Bob Real");
+	protocol.online(1, "PRIVMSG bob :hi");
+
+	CHECK(privmsg.callCount == 1);
+}
+
 }
 
 int main()
@@ -289,6 +491,34 @@ int main()
 						  missingParametersReplyWithoutReachingTheHandler);
 	failures += runTests("aHandledCommandSendsNoDispatcherError",
 						  aHandledCommandSendsNoDispatcherError);
+	failures += runTests("capLsRepliesWithAnEmptyCapabilityList",
+						  capLsRepliesWithAnEmptyCapabilityList);
+	failures += runTests("capLsWithAVersionArgumentRepliesTheSameWay",
+						  capLsWithAVersionArgumentRepliesTheSameWay);
+	failures += runTests("capReqForAnUnsupportedCapabilityIsNeverAcknowledged",
+						  capReqForAnUnsupportedCapabilityIsNeverAcknowledged);
+	failures += runTests("capEndProducesNoReply",
+						  capEndProducesNoReply);
+	failures += runTests("bareCapBeforeRegistrationIsSilentlyDropped",
+						  bareCapBeforeRegistrationIsSilentlyDropped);
+	failures += runTests("bareCapAfterRegistrationIsAnUnknownCommand",
+						  bareCapAfterRegistrationIsAnUnknownCommand);
+	failures += runTests("pingWithoutAParameterReplies461",
+						  pingWithoutAParameterReplies461);
+	failures += runTests("pingWithAParameterRepliesWithTheExactEcho",
+						  pingWithAParameterRepliesWithTheExactEcho);
+	failures += runTests("aClientMissingAllThreePrerequisitesCannotReachARegularHandler",
+						  aClientMissingAllThreePrerequisitesCannotReachARegularHandler);
+	failures += runTests("aClientWithOnlyPasswordAcceptedCannotReachARegularHandler",
+						  aClientWithOnlyPasswordAcceptedCannotReachARegularHandler);
+	failures += runTests(
+		"aClientOneStepAwayFromCompleteRegistrationStillCannotReachARegularHandler",
+		aClientOneStepAwayFromCompleteRegistrationStillCannotReachARegularHandler);
+	failures += runTests(
+		"aClientWhosePasswordWasRejectedAfterTheOtherTwoStepsStillCannotReachARegularHandler",
+		aClientWhosePasswordWasRejectedAfterTheOtherTwoStepsStillCannotReachARegularHandler);
+	failures += runTests("aFullyRegisteredClientCanReachARegularHandler",
+						  aFullyRegisteredClientCanReachARegularHandler);
 
 	return failures;
 }
