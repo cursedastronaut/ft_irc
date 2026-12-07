@@ -22,20 +22,23 @@ class ServerProtocol : public irc::DispatchProtocol
 {
 public:
     ServerProtocol(irc::Dispatcher &dispatcher, irc::ClientRegistry &users,
-                   irc::ServerConfig &server, irc::ChannelRegistry &channels)
-        : irc::DispatchProtocol(dispatcher, users, server), server_(server), channels_(channels)
+                   irc::ServerConfig &server, irc::ChannelRegistry &channels,
+                   irc::QuitHandler &quit)
+        : irc::DispatchProtocol(dispatcher, users, server), server_(server), channels_(channels), quit_(quit)
     {
         server_.setProtocol(this);
     }
     ~ServerProtocol() { server_.setProtocol(0); }
     void disconnected(irc::ClientId id, const std::string &reason)
     {
+        quit_.disconnected(id, reason);
         channels_.removeClient(id);
         irc::DispatchProtocol::disconnected(id, reason);
     }
 private:
     irc::ServerConfig &server_;
     irc::ChannelRegistry &channels_;
+    irc::QuitHandler &quit_;
 };
 
 class ChannelServiceAdapter : public irc::ChannelService
@@ -70,10 +73,11 @@ int	main(int ac, char **av) {
 		irc::ClientRegistry		registry;
 		irc::Dispatcher			dispatcher;
 		irc::ChannelRegistry channels;
-        ServerProtocol protocol(dispatcher, registry, serv, channels);
+        ChannelServiceAdapter channelService(channels);
+        irc::QuitHandler quitHandler(registry, serv, channelService);
+        ServerProtocol protocol(dispatcher, registry, serv, channels, quitHandler);
         irc::ChannelContext channelContext(channels, registry, serv);
 
-		ChannelServiceAdapter channelService(channels);
 		irc::PassHandler passHandler(registry, serv, serv);
 		dispatcher.registerHandler("PASS", &passHandler, 1);
 		irc::NickHandler nickHandler(registry, serv, channelService);
@@ -100,8 +104,7 @@ int	main(int ac, char **av) {
         dispatcher.registerHandler("PRIVMSG", &privmsgRouter);
         irc::Invite invite(channelContext);
         dispatcher.registerHandler("INVITE", &invite);
-       
-        irc::QuitHandler quitHandler(registry, serv, channelService);
+
         dispatcher.registerHandler("QUIT", &quitHandler);
 
 		serv.initListener(INADDR_ANY, LISTEN_BACKLOG);
