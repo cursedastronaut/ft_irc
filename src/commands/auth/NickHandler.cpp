@@ -87,6 +87,7 @@ namespace irc
 			if (buildEventLine(oldIdentity, "NICK", empty, params[0], line) == ReplySuccess)
 			{
 				std::vector<ClientId> peers = _channels.peersOf(actor);
+				peers.push_back(actor);
 				for (std::vector<ClientId>::const_iterator it = peers.begin();
 					it != peers.end(); ++it)
 					_transport.enqueueLine(*it, line);

@@ -290,14 +290,15 @@ void renameOfARegisteredClientNotifiesEachPeerExactlyOnceWithTheNickLine()
 
 	handler.handle(1, one("newalice"));
 
-	CHECK(net.lines.size() == 2);
+	CHECK(net.lines.size() == 3);
+	CHECK(net.ids[2] == 1 && net.lines[2] == ":alice!al@ircserv NICK :newalice");
 	CHECK(net.ids[0] == 2);
 	CHECK(net.ids[1] == 3);
 	CHECK(net.lines[0] == ":alice!al@ircserv NICK :newalice");
 	CHECK(net.lines[1] == ":alice!al@ircserv NICK :newalice");
 }
 
-void renameOfARegisteredClientWithNoPeersSendsNoEventLineButStillRenames()
+void renameOfARegisteredClientWithNoPeersConfirmsItsNewNick()
 {
 	irc::ClientRegistry registry;
 	RecordingTransport net;
@@ -309,7 +310,8 @@ void renameOfARegisteredClientWithNoPeersSendsNoEventLineButStillRenames()
 
 	handler.handle(1, one("newalice"));
 
-	CHECK(net.lines.empty());
+	CHECK(net.lines.size() == 1 && net.ids[0] == 1);
+	CHECK(net.lines[0] == ":alice!al@ircserv NICK :newalice");
 	CHECK(registry.find(1, out) && out.nickname == "newalice");
 }
 
@@ -360,7 +362,8 @@ void renameAfterRegistrationCompletesBroadcastsExactlyOnceNotTwice()
 	// and does not resend the welcome.
 	handler.handle(1, one("newalice"));
 
-	CHECK(net.lines.size() == 3);
+	CHECK(net.lines.size() == 4);
+	CHECK(net.ids[3] == 1 && net.lines[3] == ":alice!al@ircserv NICK :newalice");
 	CHECK(net.ids[2] == 2);
 	CHECK(net.lines[2] == ":alice!al@ircserv NICK :newalice");
 }
@@ -395,8 +398,8 @@ int main()
 		"renameOfARegisteredClientNotifiesEachPeerExactlyOnceWithTheNickLine",
 		renameOfARegisteredClientNotifiesEachPeerExactlyOnceWithTheNickLine);
 	failures += runTests(
-		"renameOfARegisteredClientWithNoPeersSendsNoEventLineButStillRenames",
-		renameOfARegisteredClientWithNoPeersSendsNoEventLineButStillRenames);
+		"renameOfARegisteredClientWithNoPeersConfirmsItsNewNick",
+		renameOfARegisteredClientWithNoPeersConfirmsItsNewNick);
 	failures += runTests(
 		"firstNickDuringRegistrationNeverBroadcastsEvenWithPeersConfigured",
 		firstNickDuringRegistrationNeverBroadcastsEvenWithPeersConfigured);
