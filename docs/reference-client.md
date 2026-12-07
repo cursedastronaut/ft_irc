@@ -91,3 +91,19 @@ stub-server capture above.
   relevant): after the first `PeerUser` connection dropped and a second one
   with the same nick rejoined, `NAMES` showed neither member with an `@`
   operator prefix, even though one of them should hold ops.
+
+## Reproduce the registration check (PROTO-41)
+
+Run `make` and `python3 tests/runtime/irssi_handshake.py` with Irssi and
+Python pexpect installed. Verified with Irssi 1.4.5 on Linux. The fixture
+starts a fresh server on a free loopback port with password `demo`. Each
+Irssi instance gets a temporary home. RevBot receives the CAP LS reply and
+001, joins #hello and receives PONG. Visitor registers separately and joins
+the same channel. Both exchange private messages, then RevBot receives a
+second PONG on its original connection. A missing reply fails the test.
+
+To repeat by hand, start `./ircserv 6667 demo`. In two clean Irssi sessions
+use `/connect 127.0.0.1 6667 demo RevBot` and
+`/connect 127.0.0.1 6667 demo Visitor`. Join #hello in both, exchange
+`/msg Visitor hello` and `/msg RevBot hello back`, and use
+`/quote PING :after-join`. Inspect the response with `/rawlog save /tmp/irc-wire`.
