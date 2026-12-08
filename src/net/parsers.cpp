@@ -1,4 +1,5 @@
 #include "net/parsers.hpp"
+#include <cctype>
 
 namespace irc
 {
@@ -11,7 +12,7 @@ const char *ParserPortEmptyPort::what() const throw() {
 
 const char	*ParserPortIvalideFormat::what() const throw() {
 	return ("Error: Port invalide format: must be filled with value between "
-			TOSTRING(MIN_PORT) " and " TOSTRING(MAX_PORT));;
+			TOSTRING(MIN_PORT) " and " TOSTRING(MAX_PORT));
 }
 
 const char	*ParserPortOverFlow::what() const throw() {
@@ -36,7 +37,7 @@ int	port_parser(const char *str_port) {
 	if (s_port.empty())
 		throw ParserPortEmptyPort();
 	for (size_t i = 0; i < s_port.size(); i++) {
-		if (!isdigit(s_port[i]))
+		if (!std::isdigit(static_cast<unsigned char>(s_port[i])))
 			throw ParserPortIvalideFormat();
 	}
 	int port;
