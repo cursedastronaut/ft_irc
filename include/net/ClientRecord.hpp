@@ -1,8 +1,9 @@
 #ifndef CLIENTRECORD_HPP
 # define CLIENTRECORD_HPP
 
+# include <cstddef>
 # include <ctime>
-# include <iostream>
+# include <string>
 # include "contracts/ClientId.hpp"
 
 namespace irc 

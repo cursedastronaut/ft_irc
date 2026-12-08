@@ -572,7 +572,7 @@ void	ServerConfig::bindListenerSocket(in_addr_t bind_addr) {
 	std::memset(&addr, 0, sizeof(addr));
 	addr.sin_family = AF_INET;
 	addr.sin_addr.s_addr = htonl(bind_addr);
-	addr.sin_port = htons(static_cast<uint16_t>(_port));
+	addr.sin_port = htons(static_cast<unsigned short>(_port));
 	if (::bind(_listen_sock.get(), reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) < 0) {
 		closeListener();
 		throw ServerConfig::SocketBindException();

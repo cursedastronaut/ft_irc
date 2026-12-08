@@ -1,3 +1,5 @@
+#include <iostream>
+
 #include "net/ServerConfig.hpp"
 #include "protocol/Dispatcher.hpp"
 #include "protocol/DispatchProtocol.hpp"

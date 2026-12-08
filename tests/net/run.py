@@ -18,6 +18,27 @@ NET_CORE_SRCS = [
 	"src/net/ScopedSocket.cpp",
 	"src/net/ServerConfig.cpp",
 ]
+
+REGISTERED_PROTOCOL_SRCS = NET_CORE_SRCS + [
+	"src/protocol/Parser.cpp",
+	"src/protocol/ClientRegistry.cpp",
+	"src/protocol/Reply.cpp",
+	"src/protocol/Dispatcher.cpp",
+	"src/protocol/DispatchProtocol.cpp",
+	"src/protocol/Guards.cpp",
+	"src/commands/auth/PassHandler.cpp",
+	"src/commands/auth/NickHandler.cpp",
+	"src/commands/auth/UserHandler.cpp",
+	"src/commands/auth/Welcome.cpp",
+	"src/commands/auth/PrivmsgRouter.cpp",
+	"src/commands/auth/QuitHandler.cpp",
+	"src/channels/Channel.cpp",
+	"src/channels/ChannelName.cpp",
+	"src/channels/ChannelRegistry.cpp",
+	"src/commands/channel/ChannelCommand.cpp",
+	"src/commands/channel/ChannelMessage.cpp",
+]
+
 SUITES = {
 	"config": NET_CORE_SRCS,
 	"socket": NET_CORE_SRCS,
@@ -31,6 +52,7 @@ SUITES = {
 	"shutdown_signals": NET_CORE_SRCS,
 	"work_budgets": NET_CORE_SRCS,
 	"poll_error_policy": NET_CORE_SRCS,
+	"registered_protocol_smoke": REGISTERED_PROTOCOL_SRCS,
 }
 
 

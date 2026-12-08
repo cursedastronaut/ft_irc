@@ -89,7 +89,7 @@ $(TEST_NET):
 	@echo "<<<<<<<<<    NET    >>>>>>>>>"
 	@python3 tests/net/run.py && echo "<<<<<<   NET PASS    >>>>>>>>" || echo "<<<<<<   NET FAIL   >>>>>>>>"
 
-$(TEST_AUTH):
+$(TEST_PROTO):
 	@echo "<<<<<    NORMAL TEST    >>>>>"
 	@echo "<<<<<<    PROTOCOL    >>>>>>>"
 	@python3 tests/protocol/run.py && echo "<<<<    PROTOCOL PASS    >>>>" || echo "<<<<    PROTOCOL FAIL    >>>>"
@@ -99,7 +99,7 @@ $(TEST_CHAN):
 	@echo "<<<<<<    CHANNELS    >>>>>>>"
 	@python3 tests/channels/run.py && echo "<<<<    CHANNELS PASS   >>>>>" || echo "<<<<    CHANNELS  FAIL   >>>>>"
 
-$(TEST_ALL): $(TEST_NET) $(TEST_CHAN)
+$(TEST_ALL):$(TEST_NET) $(TEST_PROTO)$(TEST_CHAN)
 
 
 $(TEST_NET_MEM):
@@ -123,11 +123,11 @@ $(TEST_CHA_MEM):
 $(TEST_MEMORY):
 # 	NET MEMORY TESTS
 	@echo "<<<   ALL MEMORY TESTS    >>>"
-	@make --no-print-directory $(TEST_NET_MEM)
+	@$(MAKE) --no-print-directory$(TEST_NET_MEM)
 #	PROTOCOL MEMORY TESTS
-	@make --no-print-directory $(TEST_PROTO_MEM)
+	@$(MAKE) --no-print-directory$(TEST_PROTO_MEM)
 # 	CHANNELS MEMORY TESTS
-	@make --no-print-directory $(TEST_CHA_MEM)
+	@$(MAKE) --no-print-directory$(TEST_CHA_MEM)
 	@echo "<<  ALL MEMORY TESTS PASS  >>"
 
 clean:
@@ -139,4 +139,5 @@ fclean: clean
 	@printf "\033[1;90m[✓] Binary deleted.\033[0m\n"
 
 re: fclean all
-.PHONY: all clean fclean re $(TEST_NET) $(TEST_CHAN) $(TEST_ALL) $(TEST_NET_MEM) $(TEST_CHA_MEM) $(TEST_MEMORY)
+
+.PHONY: all clean fclean re $(TEST_NET)$(TEST_PROTO) $(TEST_CHAN)$(TEST_ALL) $(TEST_NET_MEM)$(TEST_PROTO_MEM) $(TEST_CHA_MEM)$(TEST_MEMORY)
