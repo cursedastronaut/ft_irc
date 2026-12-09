@@ -9,6 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make -j2
+      - run: python3 tests/docs/readme.py
       - run: python3 tests/runtime/registration.py
       - run: python3 tests/runtime/channel_modes.py
       - run: python3 tests/runtime/channel_disconnect.py
