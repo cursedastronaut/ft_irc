@@ -71,6 +71,21 @@ class Permissions(ServerTest):
         code = case.get("numeric") or case.get("ack_numeric")
         if code:
             self.assertTrue(any(" %03d " % code in line for line in results[actor]), results)
+        if case["allowed"] and op.startswith("MODE "):
+            state = snapshot(room)
+            adding, flag = op.split()[1]
+            if flag == "o":
+                roster = next(line for line in state if " 353 " in line)
+                names = roster.split(" :", 1)[1].split()
+                nick = "U" + str(target)
+                self.assertIn(("@" if adding == "+" else "") + nick, names)
+                self.assertNotIn(("" if adding == "+" else "@") + nick, names)
+            else:
+                reply = next(line for line in state if " 324 " in line)
+                fields = reply.split()
+                self.assertEqual(flag in fields[4], adding == "+", reply)
+                if flag in ("k", "l"):
+                    self.assertEqual(fields[5:], values[flag].split() if adding == "+" else [])
         if not case["allowed"]:
             self.assertEqual(snapshot(room), before)
         self.assertEqual(snapshot(other), other_before)
