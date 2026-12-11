@@ -62,6 +62,9 @@ private:
 	size_t									_read_byte_budget;
 	size_t									_write_byte_budget;
 	size_t									_in_buf_high_water;
+	size_t _max_input_line_bytes;
+	size_t _max_input_buffer_bytes;
+	size_t _max_output_buffer_bytes;
 	std::time_t								_flush_timeout_sec;
 	bool									_shutting_down;
 	PollStatus								_last_poll_status;
@@ -73,6 +76,7 @@ private:
 	void	updateClientReadInterest_(ClientId id);
 	void	setClientWriteInterest_(int fd, bool enable);
 	void	stopAdmission_();
+	bool validateIncomingInput_(const std::string &, const char *, size_t, std::string &);
 
 public:
 	//	Constructor
@@ -125,6 +129,13 @@ public:
 		public:
 			virtual const char *what() const throw();
 	};
+
+	size_t getMaxInputLineBytes() const;
+	size_t getMaxInputBufferBytes() const;
+	size_t getMaxOutputBufferBytes() const;
+	void setMaxInputLineBytes(size_t);
+	void setMaxInputBufferBytes(size_t);
+	void setMaxOutputBufferBytes(size_t);
 
 	//	Geter
 	int									getPort() const;

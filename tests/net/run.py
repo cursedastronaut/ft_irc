@@ -40,6 +40,8 @@ REGISTERED_PROTOCOL_SRCS = NET_CORE_SRCS + [
 ]
 
 SUITES = {
+	"output_bounds": NET_CORE_SRCS,
+	"input_bounds": NET_CORE_SRCS,
 	"config": NET_CORE_SRCS,
 	"socket": NET_CORE_SRCS,
 	"read_lines": NET_CORE_SRCS,
