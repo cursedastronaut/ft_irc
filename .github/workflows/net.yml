@@ -35,6 +35,10 @@ jobs:
         env:
           CXX: ${{ matrix.cxx }}
         run: python3 tests/net/run.py --suite socket
+      - name: Verify allocation cleanup
+        env:
+          CXX: ${{ matrix.cxx }}
+        run: python3 tests/net/run.py --suite allocation
       - name: Build and run focused recv result test
         env:
           CXX: ${{ matrix.cxx }}
