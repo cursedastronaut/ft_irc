@@ -68,3 +68,7 @@ jobs:
         env:
           CXX: clang++
         run: python3 tests/net/run.py --suite disconnect_order --sanitizers
+      - name: Check server resources across QUIT, EOF and shutdown
+        run: |
+          make -j2 ircserv CXX=clang++ CXXFLAGS="-std=c++98 -Wall -Wextra -Werror -Iinclude -Isrc -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python3 tests/runtime/resources.py
