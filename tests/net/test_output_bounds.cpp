@@ -98,6 +98,24 @@ int	main() {
 	CHECK(serv.getClientPendingOutputSize(slow_id) == 40);
 	CHECK(!serv.isClientMarkedForCleanup(slow_id));
 
+	// One peer never reads. A second peer receives the ordered stream in
+	// three-byte writes, even while the first has outstanding output.
+	serv.setWriteByteBudget(3);
+	CHECK(serv.enqueueLine(normal_id, "ONE") == Queued);
+	CHECK(serv.enqueueLine(normal_id, "TWO") == Queued);
+	std::string fragmented;
+	while (serv.hasClientPendingOutput(normal_id)) {
+		CHECK(serv.waitForEvents(500) > 0);
+		CHECK(serv.writeAllReadyClients() > 0);
+		CHECK(readAvailable(normal_fd, fragmented));
+	}
+	CHECK(fragmented == "ONE\r\nTWO\r\n");
+	CHECK(serv.hasClientPendingOutput(slow_id));
+	serv.setWriteByteBudget(4096);
+	// Replace exactly the bytes drained from the nonreading peer's queue.
+	const size_t drained = 40 - serv.getClientPendingOutputSize(slow_id);
+	CHECK(drained >= 2);
+	CHECK(serv.enqueueLine(slow_id, std::string(drained - 2, 'x')) == Queued);
 	// 3rd message would exceed 40 bytes -> rejected & teardown scheduled
 	CHECK(serv.enqueueLine(slow_id, "MSG_SLOW_000000003") == Rejected);
 	CHECK(serv.isClientMarkedForCleanup(slow_id));
