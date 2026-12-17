@@ -1,4 +1,5 @@
 #include <iostream>
+#include <new>
 
 #include "net/ServerConfig.hpp"
 #include "protocol/Dispatcher.hpp"
@@ -133,6 +134,10 @@ int	main(int ac, char **av) {
 			serv.cleanupMarkedClients();
 		}
 		serv.closeListener();
+	}
+	catch (const std::bad_alloc &) {
+		std::cerr << "Error: insufficient memory" << std::endl;
+		return (1);
 	}
 	catch (std::exception &e) {
 		std::cerr << e.what() << std::endl;

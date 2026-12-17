@@ -119,6 +119,9 @@ ServerConfig::~ServerConfig(){
 		shutdown("Server shutdown");
 	}
 	catch (...) {
+		// Final teardown must also work if shutdown cannot allocate or notify.
+		for (size_t i = 0; i < _client_fds.size(); ++i)
+			::close(_client_fds[i]);
 	}
 }
 
@@ -687,17 +690,18 @@ int	ServerConfig::acceptReadyClient() {
 		return (-1);
 	irc::ClientId	assigned_id = _next_client_id;
 	int	fd = client_sock.get();
+	// Transfer ownership only after the descriptor has a cleanup entry.
+	_client_fds.push_back(fd);
+	client_sock.release();
 	_clients_by_id.insert(std::make_pair(assigned_id, netClientRecord(assigned_id, fd)));
 	_fd_to_client_id.insert(std::make_pair(fd, assigned_id));
 	if (_next_client_id == ULONG_MAX)
 		_id_exhausted = true;
 	else
 		++_next_client_id;
-	int owned_fd = client_sock.release();
-	_client_fds.push_back(owned_fd);
 
 	struct pollfd	client_pfd;
-	client_pfd.fd = owned_fd;
+	client_pfd.fd = fd;
 	client_pfd.events = POLLIN;
 	client_pfd.revents = 0;
 	_poll_fds.push_back(client_pfd);
@@ -706,7 +710,7 @@ int	ServerConfig::acceptReadyClient() {
 	++_client_nb;
 	if (_protocol != NULL)
 		_protocol->connected(assigned_id);
-	return (owned_fd);
+	return (fd);
 }
 
 bool	ServerConfig::removeClientById(ClientId id) {
