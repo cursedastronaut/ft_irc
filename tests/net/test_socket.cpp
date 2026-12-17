@@ -241,8 +241,42 @@ static void pollAcceptAssignsUniqueIdsHandlesExhaustionAndKeepsNonBlocking()
 	}
 }
 
+static void reusedDescriptorsIgnoreStaleRequests()
+{
+	irc::ServerConfig server(0, "test");
+	server.initListener(INADDR_LOOPBACK, LISTEN_BACKLOG);
+	const int port = getBoundPort(server.getListenFd());
+	irc::ClientId previous = 0;
+	int firstFd = -1;
+	for (int round = 0; round < 48; ++round) {
+		irc::ScopedSocket peer;
+		connectLoopback(peer, port);
+		CHECK(server.waitForEvents(500) > 0);
+		int fd = server.acceptReadyClient();
+		CHECK(fd >= 0);
+		if (round == 0)
+			firstFd = fd;
+		CHECK(fd == firstFd);
+		irc::ClientId id = server.getLastAcceptedClientId();
+		CHECK(id > previous);
+		server.requestDisconnection(previous, "late request", true);
+		CHECK(server.cleanupMarkedClients() == 0);
+		const irc::netClientRecord *record = server.getClientById(id);
+		CHECK(record && record->in_buf.empty() && record->out_buf.empty());
+		CHECK(server.handleRecvResult(id, "unfinished", 10) == 10);
+		CHECK(server.enqueueLine(id, "queued") == Queued);
+		server.requestDisconnection(id, "done", false);
+		CHECK(server.cleanupMarkedClients() == 1);
+		CHECK(server.cleanupMarkedClients() == 0);
+		CHECK(server.getClientNb() == 0 && server.getClientFds().empty());
+		CHECK(server.getPollFds().size() == 1 && server.getClientIdByFd(fd) == 0);
+		previous = id;
+	}
+}
+
 static void socketTests()
 {
+	reusedDescriptorsIgnoreStaleRequests();
 	scopedSocketEnforcesOwnershipAndRejectsInvalidInputs();
 	listenerConfigurationAppliesNonBlockingAndUnwindsOnError();
 	listenerBindListenHandlesCollisionAndUnwindsFailures();
