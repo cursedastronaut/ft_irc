@@ -62,6 +62,12 @@ namespace irc
             if ((!known || !record.registered) && !isPreRegistrationCommand(out.command))
 				return; //next issue send error to client
 			
+			if (out.command == "MODE" && !out.params.empty() && !out.params[0].empty()
+				&& out.params[0][0] != '#' && out.params[0][0] != '&')
+			{
+				userMode(record, out);
+				return;
+			}
 			DispatchResult result = _dispatcher.dispatch(id, out);
 			if (result == DispatchUnknownCommand)
 				sendNumeric(id, 421, recipient, out.command, "Unknown command");
@@ -72,6 +78,32 @@ namespace irc
 		{
 			// a failing command must never escape into the event loop
 		}
+	}
+
+	void DispatchProtocol::userMode(const ClientRecord &actor, const ParsedCommand &command)
+	{
+		const std::string &nick = actor.nickname;
+		ClientId target;
+		std::string reply;
+		if (!_registry.clientIdForNickname(command.params[0], target) || target != actor.id)
+			buildNumericReply(502, nick, std::vector<std::string>(),
+				"Cannot change mode for other users", reply);
+		else if (command.params.size() == 1)
+			reply = ":ircserv 221 " + nick + (actor.invisible ? " +i" : " +");
+		else if (command.params.size() != 2 ||
+			(command.params[1] != "+i" && command.params[1] != "-i"))
+			buildNumericReply(501, nick, std::vector<std::string>(), "Unknown MODE flag", reply);
+		else
+		{
+			ClientIdentity identity;
+			if (!_registry.identityOf(actor.id, identity))
+				return;
+			if (buildEventLine(identity, "MODE", std::vector<std::string>(1, nick),
+				command.params[1], reply) != ReplySuccess)
+				return;
+			_registry.setInvisible(actor.id, command.params[1] == "+i");
+		}
+		_transport.enqueueLine(actor.id, reply);
 	}
 
 	void	DispatchProtocol::disconnected(ClientId id, const std::string &reason)

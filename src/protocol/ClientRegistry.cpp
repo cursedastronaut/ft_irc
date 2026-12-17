@@ -29,6 +29,7 @@ namespace irc
 		cr.nicknameSet = false;
 		cr.userSet = false;
 		cr.registered = false;
+		cr.invisible = false;
 		cr.id = id;
 		_byID[id] = cr;
 	}
@@ -40,6 +41,13 @@ namespace irc
 			return false ;
 		out = it->second;
 		return true ;
+	}
+
+	void ClientRegistry::setInvisible(ClientId id, bool enabled)
+	{
+		std::map<ClientId, ClientRecord>::iterator it = _byID.find(id);
+		if (it != _byID.end())
+			it->second.invisible = enabled;
 	}
 
 	void	ClientRegistry::remove(ClientId id)

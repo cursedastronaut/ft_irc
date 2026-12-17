@@ -30,6 +30,7 @@ namespace irc
 			void	disconnected(ClientId id, const std::string &reason);
 
 		private:
+			void	userMode(const ClientRecord &actor, const ParsedCommand &command);
 			void	sendNumeric(ClientId id, int errorCode,
 					const std::string &clientPseudo,
 					const std::string &command, const std::string &errorMessage);
