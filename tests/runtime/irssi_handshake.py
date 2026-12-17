@@ -9,6 +9,8 @@ class Handshake(ServerTest):
         first = IrssiSession(self, "RevBot")
         first.received(" CAP * LS :")
         first.received(" 001 RevBot ")
+        first.received(" MODE RevBot :+i")
+        self.assertNotIn(" 403 RevBot RevBot ", first.log.read_text(errors="replace"))
         first.send("/quote PING :before-join")
         first.received(" PONG ircserv :before-join")
         first.send("/join #hello")

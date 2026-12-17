@@ -29,6 +29,7 @@ namespace irc
 		bool		nicknameSet;
 		bool		userSet;
 		bool		registered;
+		bool		invisible;
 
 		bool	canRegister() const;
 	};
@@ -45,6 +46,7 @@ namespace irc
 			bool	isRegistered(ClientId id) const;
 			bool	identityOf(ClientId id, ::ClientIdentity &out) const;
 			void	setRegistered(ClientId id);
+			void	setInvisible(ClientId id, bool enabled);
 			// numeric reply target: current nickname, or "*" before NICK
 			std::string	recipientFor(ClientId id) const;
 			bool	setUser(ClientId id, const std::string &username, const std::string &realname);
