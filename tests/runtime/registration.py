@@ -74,6 +74,31 @@ class Registration(ServerTest):
             self.assertTrue(any(" 462 " in line for line in replies))
             self.assertFalse(any(" 001 " in line for line in replies))
 
+    def test_irssi_user_mode(self):
+        owner, guest = self.peer(), self.peer()
+        for peer, nick in ((owner, "Owner"), (guest, "Guest")):
+            peer.send("PASS demo", "NICK " + nick, "USER u 0 * :Test", "MODE " + nick,
+                      "PING :ready")
+            lines = peer.until(" PONG ircserv :ready")
+            self.assertIn(":ircserv 221 " + nick + " +", lines)
+        owner.send("MODE oWnEr +i", "NICK Renamed", "MODE Renamed", "PING :check")
+        lines = owner.until(" PONG ircserv :check")
+        self.assertIn(":Owner!u@ircserv MODE Owner :+i", lines)
+        self.assertIn(":ircserv 221 Renamed +i", lines)
+        self.assertFalse(any(" 403 " in line for line in lines))
+        guest.send("MODE Renamed -i", "MODE Guest +o", "MODE Guest", "PING :guest")
+        lines = guest.until(" PONG ircserv :guest")
+        self.assertTrue(any(" 502 " in line for line in lines))
+        self.assertTrue(any(" 501 " in line for line in lines))
+        self.assertIn(":ircserv 221 Guest +", lines)
+        owner.send("MODE Renamed", "MODE Renamed -i", "MODE Renamed", "JOIN #room")
+        lines = owner.until(" 366 ")
+        self.assertIn(":ircserv 221 Renamed +i", lines)
+        self.assertIn(":ircserv 221 Renamed +", lines)
+        guest.send("JOIN #room", "MODE #room +i", "MODE #missing")
+        guest.until(" 482 Guest #room ")
+        guest.until(" 403 Guest #missing ")
+
     def test_missing_credentials(self):
         peer = self.peer()
         peer.send("CAP LS 302")
