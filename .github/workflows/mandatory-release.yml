@@ -1,0 +1,28 @@
+name: Mandatory release checklist
+on:
+  push:
+    branches: [test]
+  pull_request:
+    branches: [test]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mandatory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install reference client and terminal driver
+        run: sudo apt-get -o Acquire::Retries=2 update && sudo apt-get install -y irssi python3-pexpect
+      - name: Run clean build, subsystem checks and reference client walkthroughs
+        run: PATH=/usr/bin:$PATH bash tests/release/mandatory.sh
+  compiler:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        cxx: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build every submitted translation unit in strict ISO C++98
+        run: make -j2 ircserv CXX=${{ matrix.cxx }} CXXFLAGS="-std=c++98 -Wall -Wextra -Werror -pedantic-errors -Iinclude -Isrc"
