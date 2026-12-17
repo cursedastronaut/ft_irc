@@ -27,6 +27,12 @@ jobs:
             cxx: clang++
     steps:
       - uses: actions/checkout@v4
+      - name: Verify receive and send queue bounds
+        env:
+          CXX: ${{ matrix.cxx }}
+        run: |
+          python3 tests/net/run.py --suite input_bounds
+          python3 tests/net/run.py --suite output_bounds
       - name: Build and run focused ServerConfig test
         env:
           CXX: ${{ matrix.cxx }}

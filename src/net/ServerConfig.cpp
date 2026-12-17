@@ -76,6 +76,40 @@ void	ServerConfig::stopAdmission_() {
 	}
 }
 
+bool	ServerConfig::validateIncomingInput_(const std::string &existing,
+					const char *buf, size_t len, std::string &reject_reason) {
+	size_t max_buf = (_max_input_buffer_bytes < _max_input_line_bytes)
+						? _max_input_line_bytes : _max_input_buffer_bytes;
+	if (len > max_buf || existing.size() > max_buf - len) {
+		reject_reason = "Input buffer limit exceeded";
+		return (false);
+	}
+	size_t line_len = 0;
+	for (size_t i = 0; i < existing.size(); ++i) {
+		++line_len;
+		if (line_len > _max_input_line_bytes) {
+			reject_reason = "Input line exceeds maximum length";
+			return (false);
+		}
+		if (existing[i] == '\n')
+			line_len = 0;
+	}
+	for (size_t i = 0; i < len; ++i) {
+		++line_len;
+		if (line_len > _max_input_line_bytes) {
+			reject_reason = "Input line exceeds maximum length";
+			return (false);
+		}
+		if (buf[i] == '\n')
+			line_len = 0;
+	}
+	if (line_len >= _max_input_line_bytes) {
+		reject_reason = "Unterminated input exceeds maximum line length";
+		return (false);
+	}
+	return (true);
+}
+
 //Public
 
 //	Constructor
@@ -91,6 +125,9 @@ ServerConfig::ServerConfig(int irc_port, std::string psw,
 		_read_byte_budget(DEFAULT_READ_BYTE_BUDGET),
 		_write_byte_budget(DEFAULT_WRITE_BYTE_BUDGET),
 		_in_buf_high_water(DEFAULT_IN_BUF_HIGH_WATER),
+		_max_input_line_bytes(DEFAULT_MAX_INPUT_LINE_BYTES),
+		_max_input_buffer_bytes(DEFAULT_MAX_INPUT_BUFFER_BYTES),
+		_max_output_buffer_bytes(DEFAULT_MAX_OUTPUT_BUFFER_BYTES),
 		_flush_timeout_sec(DEFAULT_FLUSH_TIMEOUT_SEC),
 		_shutting_down(false), _last_poll_status(PollIdle) {
 	ignoreSigpipe();
@@ -108,6 +145,9 @@ ServerConfig::ServerConfig(const ServerConfig &src)
 		_read_byte_budget(src._read_byte_budget),
 		_write_byte_budget(src._write_byte_budget),
 		_in_buf_high_water(src._in_buf_high_water),
+		_max_input_line_bytes(src._max_input_line_bytes),
+		_max_input_buffer_bytes(src._max_input_buffer_bytes),
+		_max_output_buffer_bytes(src._max_output_buffer_bytes),
 		_flush_timeout_sec(src._flush_timeout_sec),
 		_shutting_down(false), _last_poll_status(PollIdle) {
 	ignoreSigpipe();
@@ -163,8 +203,24 @@ enqueueResult	ServerConfig::enqueueLine(ClientId id, const std::string &line) {
 		return (Rejected);
 	if(line.find('\r') != std::string::npos || line.find('\n') != std::string::npos)
 		return (Rejected);
+	const size_t pending = rec->pendingOutputSize();
+	if (line.size() > _max_output_buffer_bytes
+				|| (_max_output_buffer_bytes - line.size()) < 2
+				|| pending > (_max_output_buffer_bytes - (line.size() + 2))) {
+		rec->in_buf.clear();
+		rec->out_buf.clear();
+		rec->out_offset = 0;
+		rec->close_after_flush = false;
+		rec->flush_started_at = 0;
+		markClientForCleanup(id, "Output buffer limit exceeded");
+		return (Rejected);
+	}
 	if (!rec->hasPendingOutput()) {
 		rec->out_buf.clear();
+		rec->out_offset = 0;
+	}
+	else if (rec->out_offset >= _max_output_buffer_bytes){
+		rec->out_buf.erase(0 , rec->out_offset);
 		rec->out_offset = 0;
 	}
 	rec->out_buf.append(line);
@@ -172,6 +228,34 @@ enqueueResult	ServerConfig::enqueueLine(ClientId id, const std::string &line) {
 	setClientWriteInterest_(rec->fd, true);
 	return (Queued);
 }
+
+size_t	ServerConfig::getMaxInputLineBytes() const {
+	return (_max_input_line_bytes);
+}
+
+size_t	ServerConfig::getMaxInputBufferBytes() const {
+	return (_max_input_buffer_bytes);
+}
+
+size_t	ServerConfig::getMaxOutputBufferBytes() const {
+	return (_max_output_buffer_bytes);
+}
+
+void	ServerConfig::setMaxInputLineBytes(size_t max_bytes) {
+	_max_input_line_bytes = (max_bytes == 0) ? 1 :max_bytes;
+	if (_max_input_buffer_bytes < _max_input_line_bytes)
+		_max_input_buffer_bytes = _max_input_line_bytes;
+}
+
+void	ServerConfig::setMaxInputBufferBytes(size_t max_bytes) {
+	_max_input_buffer_bytes = (max_bytes < _max_input_line_bytes)
+								? _max_input_line_bytes : max_bytes;
+}
+
+void	ServerConfig::setMaxOutputBufferBytes(size_t max_bytes) {
+	_max_output_buffer_bytes = (max_bytes == 0) ? 1 : max_bytes;
+}
+
 
 //	Operator
 
@@ -889,8 +973,18 @@ ssize_t	ServerConfig::handleRecvResult(ClientId id, const char *buf, ssize_t n) 
 	if (rec == NULL || rec->close_after_flush)
 		return (-1);
 	if (n > 0) {
-		if (buf != NULL)
+		if (rec->marked_for_cleanup)
+			return (-1);
+		if (buf != NULL) {
+			std::string	reject_reason;
+			if (!validateIncomingInput_(rec->in_buf, buf,
+						static_cast<size_t>(n), reject_reason)) {
+				rec->in_buf.clear();
+				markClientForCleanup(id, reject_reason);
+				return (-1);
+			}
 			rec->in_buf.append(buf, static_cast<size_t>(n));
+		}
 		updateClientReadInterest_(id);
 		return (n);
 	}
