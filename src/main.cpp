@@ -4,6 +4,7 @@
 #include "net/ServerConfig.hpp"
 #include "protocol/Dispatcher.hpp"
 #include "protocol/DispatchProtocol.hpp"
+#include "protocol/TimeBot.hpp"
 #include "commands/auth/PassHandler.hpp"
 #include "commands/auth/NickHandler.hpp"
 #include "commands/auth/UserHandler.hpp"
@@ -54,6 +55,26 @@ public:
 private:
     irc::ChannelRegistry &registry_;
 };
+
+class BotChannelLookupAdapter : public irc::BotChannelLookup
+{
+public:
+    explicit BotChannelLookupAdapter(const irc::ChannelRegistry &registry) : registry_(registry) {}
+    bool channelMembersForSender(const std::string &channelName,
+                                 irc::ClientId sender,
+                                 std::string &displayNameOut,
+                                 std::vector<irc::ClientId> &membersOut) const
+    {
+        const irc::Channel *room = registry_.find(channelName);
+        if (!room || !room->containsMember(sender))
+            return false;
+        displayNameOut = room->displayName();
+        membersOut.assign(room->members.begin(), room->members.end());
+        return true;
+    }
+private:
+    const irc::ChannelRegistry &registry_;
+};
 }
 
 int	main(int ac, char **av) {
@@ -80,10 +101,14 @@ int	main(int ac, char **av) {
         irc::QuitHandler quitHandler(registry, serv, channelService);
         ServerProtocol protocol(dispatcher, registry, serv, channels, quitHandler);
         irc::ChannelContext channelContext(channels, registry, serv);
+        BotChannelLookupAdapter botChannelLookup(channels);
+        irc::TimeBot timeBot(registry, serv, &botChannelLookup,
+                             irc::TimeBot::isEnabledFromEnv(),
+                             irc::TimeBot::locationFromEnv());
 
 		irc::PassHandler passHandler(registry, serv, serv);
 		dispatcher.registerHandler("PASS", &passHandler, 1);
-		irc::NickHandler nickHandler(registry, serv, channelService);
+		irc::NickHandler nickHandler(registry, serv, channelService, &timeBot);
 		dispatcher.registerHandler("NICK", &nickHandler, 0);
 		irc::UserHandler userHandler(registry, serv);
 		dispatcher.registerHandler("USER", &userHandler, 4);
@@ -104,7 +129,8 @@ int	main(int ac, char **av) {
         dispatcher.registerHandler("KICK", &kick);
         irc::ChannelMessage channelMessage(channelContext);
         irc::PrivmsgRouter privmsgRouter(registry, serv, channelMessage);
-        dispatcher.registerHandler("PRIVMSG", &privmsgRouter);
+        irc::BotPrivmsgHandler botPrivmsgHandler(privmsgRouter, timeBot);
+        dispatcher.registerHandler("PRIVMSG", &botPrivmsgHandler);
         irc::Invite invite(channelContext);
         dispatcher.registerHandler("INVITE", &invite);
 
