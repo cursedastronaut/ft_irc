@@ -16,6 +16,32 @@
 #include "protocol/Reply.hpp"
 #include <exception>
 
+namespace
+{
+	void	forwardPrivateNotice(irc::ClientRegistry &registry, transport &net,
+					irc::ClientId actor, const irc::ParsedCommand &command)
+	{
+		if (command.params.size() < 2 || command.params[0].empty()
+			|| command.params[1].empty())
+			return;
+		if (command.params[0][0] == '#' || command.params[0][0] == '&')
+			return;
+		irc::ClientId target = 0;
+		if (!registry.clientIdForNickname(command.params[0], target)
+			|| !registry.isRegistered(target))
+			return;
+		ClientIdentity identity;
+		if (!registry.identityOf(actor, identity))
+			return;
+		std::string reply;
+		if (irc::buildEventLine(identity, "NOTICE",
+				std::vector<std::string>(1, command.params[0]),
+				command.params[1], reply) != irc::ReplySuccess)
+			return;
+		net.enqueueLine(target, reply);
+	}
+}
+
 namespace irc
 {
 	DispatchProtocol::DispatchProtocol(Dispatcher &dispatcher, ClientRegistry &registry,
@@ -61,6 +87,12 @@ namespace irc
                 return; // PROTO-26: accepted, no-op, no reply loop
             if ((!known || !record.registered) && !isPreRegistrationCommand(out.command))
 				return; //next issue send error to client
+
+			if (out.command == "NOTICE")
+			{
+				forwardPrivateNotice(_registry, _transport, id, out);
+				return;
+			}
 			
 			if (out.command == "MODE" && !out.params.empty() && !out.params[0].empty()
 				&& out.params[0][0] != '#' && out.params[0][0] != '&')
