@@ -7,8 +7,9 @@ ft_irc is a C++98 IRC server. Multiple clients can connect over TCP, register
 with a password and nickname, exchange private messages, and join channels.
 Each channel has its own topic, operators and admission rules. A single
 `poll()` loop handles the IPv4 listener and non-blocking client sockets.
-This build covers the mandatory project. File transfer and a bot are optional
-bonuses and are not provided.
+This build covers the mandatory project and adds two strictly optional bonuses:
+direct client-to-client DCC file transfer and an opt-in `!time` responder bot
+(disabled by default so mandatory server behavior stays unchanged).
 
 ## Instructions
 
@@ -71,6 +72,30 @@ When everyone leaves, the topic, modes and invitations disappear with the channe
 Run `python3 tests/runtime/irssi_channels.py` after building, with Irssi and
 pexpect installed, to repeat the two-client checks through KICK and PONG.
 
+### Optional bonuses
+
+Both bonuses below are **optional** and leave `./ircserv <port> <password>`
+unchanged:
+
+- **Optional file transfer (DCC):** Uses existing IRC clients (tested with
+  Irssi 1.4.5). File bytes travel **directly client-to-client** over P2P TCP
+  and never pass through `ircserv`; the server only forwards bounded private
+  `PRIVMSG` and `NOTICE` signaling lines and never accesses transfer files.
+  Successful signaling confirms only that the offer or rejection reached the
+  peer — verify completion by comparing transferred bytes directly. On loopback,
+  connect two Irssi sessions to `127.0.0.1`, set `/set dcc_own_ip 127.0.0.1`
+  and `/set dcc_download_path <dir>`, then use `/dcc send <nick> <path>`,
+  `/dcc get <nick>`, and `/dcc close get|send <nick>`. Direct P2P requires TCP
+  reachability between peers (symmetric NAT without port forwarding is not
+  relayed). See the [file-transfer setup and topology guide](docs/file-transfer-setup.md)
+  and [file-transfer architecture](docs/file-transfer-architecture.md).
+- **Optional time bot (`!time`):** **Disabled by default**; leaving
+  `IRC_ENABLE_BOT` unset keeps 100% unchanged mandatory behavior. Start with
+  `IRC_ENABLE_BOT=1 ./ircserv 6667 demo` (and optionally
+  `IRC_BOT_LOCATION=Paris`) to enable `TimeBot`. See the
+  [optional time-bot guide](docs/bot-time.md) and
+  [time-bot specification](docs/bot-time-spec.md).
+
 ### Run the tests
 
 From the repository root, build the binary and run the suites with Python 3:
@@ -91,6 +116,15 @@ the client acceptance tests:
 python3 tests/runtime/irssi_handshake.py
 python3 tests/runtime/irssi_private.py
 python3 tests/runtime/irssi_channels.py
+```
+
+To run the optional bonus verification suites (file transfer and `!time` bot):
+
+```sh
+python3 tests/runtime/dcc_signaling.py
+python3 tests/runtime/file_transfer.py
+python3 tests/runtime/transfer_responsiveness.py
+python3 tests/runtime/bot_time.py
 ```
 
 ## Resources
