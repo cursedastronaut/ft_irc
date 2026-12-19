@@ -3,15 +3,16 @@
 /*                                                        :::      ::::::::   */
 /*   NickHandler.cpp                                    :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: nehuen <nehuen@student.42.fr>              +#+  +:+       +#+        */
+/*   By: vcucuiet <vita@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/23 18:16:20 by nd-angel          #+#    #+#             */
-/*   Updated: 2026/11/27 23:53:20 by nehuen           ###   ########.fr       */
+/*   Updated: 2026/12/18 03:59:13 by vcucuiet         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "commands/auth/NickHandler.hpp"
 #include "protocol/Reply.hpp"
+#include "protocol/TimeBot.hpp"
 #include <cctype>
 #include "commands/auth/Welcome.hpp"
 
@@ -42,8 +43,8 @@ namespace irc
 	}
 
 	NickHandler::NickHandler(ClientRegistry &registry, transport &net,
-		ChannelService &channels)
-		: _registry(registry), _transport(net), _channels(channels) {
+		ChannelService &channels, const BotResponder *bot)
+		: _registry(registry), _transport(net), _channels(channels), _bot(bot) {
 		}
 	
 
@@ -71,7 +72,8 @@ namespace irc
 		nickParam.push_back(params[0]);
 		if (!isValidNickname(params[0]))
 			return reply(actor, 432, nickParam, "Erroneous nickname");
-		if (_registry.clientIdForNickname(params[0], owner) && owner != actor)
+		if ((_bot != 0 && _bot->isReservedNickname(params[0]))
+			|| (_registry.clientIdForNickname(params[0], owner) && owner != actor))
 			return reply(actor, 433, nickParam, "Nickname is already in use");
 
 		ClientIdentity oldIdentity;

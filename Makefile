@@ -30,6 +30,7 @@ FILES		= main.cpp\
 			protocol/Dispatcher.cpp\
 			protocol/DispatchProtocol.cpp\
 			protocol/Guards.cpp\
+			protocol/TimeBot.cpp\
 			commands/auth/PassHandler.cpp\
 			commands/auth/NickHandler.cpp\
 			commands/auth/UserHandler.cpp\
