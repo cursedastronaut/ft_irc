@@ -100,7 +100,7 @@ $(TEST_CHAN):
 	@echo "<<<<<<    CHANNELS    >>>>>>>"
 	@python3 tests/channels/run.py && echo "<<<<    CHANNELS PASS   >>>>>" || echo "<<<<    CHANNELS  FAIL   >>>>>"
 
-$(TEST_ALL):$(TEST_NET) $(TEST_PROTO)$(TEST_CHAN)
+$(TEST_ALL):$(TEST_NET) $(TEST_PROTO) $(TEST_CHAN)
 
 
 $(TEST_NET_MEM):
@@ -124,11 +124,11 @@ $(TEST_CHA_MEM):
 $(TEST_MEMORY):
 # 	NET MEMORY TESTS
 	@echo "<<<   ALL MEMORY TESTS    >>>"
-	@$(MAKE) --no-print-directory$(TEST_NET_MEM)
+	@$(MAKE) --no-print-directory $(TEST_NET_MEM)
 #	PROTOCOL MEMORY TESTS
-	@$(MAKE) --no-print-directory$(TEST_PROTO_MEM)
+	@$(MAKE) --no-print-directory $(TEST_PROTO_MEM)
 # 	CHANNELS MEMORY TESTS
-	@$(MAKE) --no-print-directory$(TEST_CHA_MEM)
+	@$(MAKE) --no-print-directory $(TEST_CHA_MEM)
 	@echo "<<  ALL MEMORY TESTS PASS  >>"
 
 clean:
